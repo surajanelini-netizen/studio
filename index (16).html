@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Cinema &amp; Music Studio</title>
+<link href="https://fonts.googleapis.com/css2?family=Big+Shoulders+Display:wght@800&family=Mukta+Malar:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#171428;--panel:#231f3b;--line:#3b3560;--text:#f2eefb;--dim:#aca5c9;--movie:#ffb627;--music:#3fd0c0;color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:17px/1.5 'Mukta Malar',system-ui,sans-serif}
+header{position:sticky;top:0;background:var(--bg);border-bottom:1px solid var(--line)}
+h1,h2{font-family:'Big Shoulders Display',Impact,sans-serif;margin:0;line-height:1.1}
+h1{font-size:2rem;padding:12px 16px 4px}
+nav{display:flex;gap:6px;overflow-x:auto;padding:6px 16px 10px}
+button,input,select{font:inherit;color:var(--text);background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:8px 12px}
+nav button{white-space:nowrap}
+nav button[aria-current]{background:var(--text);color:var(--bg)}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid var(--movie)}
+main{max-width:640px;margin:auto;padding:16px}
+h2{font-size:1.6rem;margin-bottom:10px}
+.row{background:var(--panel);border-left:6px solid var(--line);padding:10px 12px;margin:8px 0;overflow-wrap:anywhere}
+.movie{border-color:var(--movie)}.music{border-color:var(--music)}
+small{display:block;color:var(--dim)}
+form{display:grid;gap:8px;margin:12px 0}
+.primary{background:var(--movie);color:var(--bg);font-weight:600}
+</style>
+</head>
+<body>
+<header><h1>Cinema &amp; Music Studio</h1><nav id="nav"></nav></header>
+<main id="view"></main>
+<script>
+const pages=["Home","Movie Studio","Music Studio","My Projects","AI Models","Workflows","Assets","Export","Settings"];
+const models=[
+["ACE-Step 1.5","Music","MIT","About 10 GB"],
+["HeartMuLa 3B","Songs","Apache 2.0","About 22 GB"],
+["Wan 2.2 5B","Video","Apache 2.0","About 17 GB plus VAE"],
+["FLUX.1 schnell","Images","Apache 2.0","Size not yet checked"],
+["Indic Parler-TTS","Tamil speech","Apache 2.0, gated","Size not yet checked"]];
+let data={projects:[],jobs:[]},saved=true,page="Home";
+try{data=JSON.parse(localStorage.getItem("studio"))||data}catch(e){saved=false}
+const save=()=>{try{localStorage.setItem("studio",JSON.stringify(data));saved=true}catch(e){saved=false}};
+const esc=s=>String(s).replace(/[&<>"']/g,c=>"&#"+c.charCodeAt(0)+";");
+const row=(t,s,c="",x="")=>`<div class="row ${c}">${esc(t)}<small>${esc(s)}</small>${x}</div>`;
+
+function studio(type){
+  const list=data.projects.map((p,i)=>({p,i})).filter(o=>o.p.type===type);
+  return `<p>The ${type} engine is not connected yet. You can plan jobs now; they stay queued.</p>`+
+  (list.length?`<form id="job"><select name="p">${list.map(o=>`<option value="${o.i}">${esc(o.p.name)}</option>`).join("")}</select>
+  <input name="note" required maxlength="200" placeholder="${type==="movie"?"Describe a scene":"Describe a song or score"}"><button class="primary">Add to queue</button></form>`:
+  `<p>Create a ${type} project in My Projects first.</p>`);
+}
+const views={
+"Home":()=>row("Projects",data.projects.length)+row("Queued jobs",data.jobs.length)+row("Movie engine","Not connected","movie")+row("Music engine","Not connected","music")+row("Free GPU","Waiting: Kaggle account is too new"),
+"Movie Studio":()=>studio("movie"),
+"Music Studio":()=>studio("music"),
+"My Projects":()=>`<form id="project"><input name="name" required maxlength="60" placeholder="Project name"><select name="type"><option value="movie">Movie</option><option value="music">Music</option></select><button class="primary">Create project</button></form>`+
+  data.projects.map((p,i)=>row(p.name,p.type,p.type,`<button data-del="${i}">Delete project</button>`)).join(""),
+"AI Models":()=>models.map(m=>row(m[0],`${m[1]}. ${m[2]}. ${m[3]}. Not downloaded.`)).join(""),
+"Workflows":()=>data.jobs.map((j,i)=>row(j.note,`${j.project}. Queued.`,j.type,`<button data-cancel="${i}">Remove job</button>`)).join("")||"<p>No jobs yet. Add one from a studio.</p>",
+"Assets":()=>"<p>Images, clips and songs will appear here once an engine is connected.</p>",
+"Export":()=>`<p>Video and audio export comes with the engines. You can back up projects and jobs now.</p><button class="primary" id="backup">Download backup</button>`,
+"Settings":()=>row("Storage",saved?"Saved in this browser only":"This browser is blocking saving")+row("Budget","₹0. No paid service is connected.")+row("When free GPU runs out","Pause")
+};
+function render(){
+  nav.innerHTML=pages.map(p=>`<button ${p===page?'aria-current="page"':""}>${p}</button>`).join("");
+  view.innerHTML=`<h2>${page}</h2>`+views[page]();
+}
+nav.onclick=e=>{if(e.target.tagName==="BUTTON"){page=e.target.textContent;const x=nav.scrollLeft;render();nav.scrollLeft=x}};
+view.onsubmit=e=>{
+  e.preventDefault();const f=new FormData(e.target);
+  if(e.target.id==="project"){const name=f.get("name").trim();if(!name)return;data.projects.push({name,type:f.get("type")})}
+  else{const p=data.projects[f.get("p")];data.jobs.push({project:p.name,type:p.type,note:f.get("note")});page="Workflows"}
+  save();render();
+};
+view.onclick=e=>{
+  const d=e.target.dataset;
+  if(d.del!==undefined){
+    const p=data.projects[d.del];
+    if(!confirm("Delete this project and its jobs?"))return;
+    data.projects.splice(d.del,1);
+    data.jobs=data.jobs.filter(j=>j.project!==p.name||j.type!==p.type);
+  }else if(d.cancel!==undefined)data.jobs.splice(d.cancel,1);
+  else if(e.target.id==="backup"){
+    const a=document.createElement("a");
+    a.href=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:"application/json"}));
+    a.download="studio-backup.json";a.click();return;
+  }else return;
+  save();render();
+};
+render();
+</script>
+</body>
+</html>
